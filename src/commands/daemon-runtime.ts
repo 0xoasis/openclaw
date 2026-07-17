@@ -3,6 +3,9 @@ export type GatewayDaemonRuntime = "node";
 
 export const DEFAULT_GATEWAY_DAEMON_RUNTIME: GatewayDaemonRuntime = "node";
 
+export const INVALID_GATEWAY_DAEMON_RUNTIME_MESSAGE =
+  'Invalid --daemon-runtime. Use "node"; Bun lacks the required node:sqlite API.';
+
 export const GATEWAY_DAEMON_RUNTIME_OPTIONS: Array<{
   value: GatewayDaemonRuntime;
   label: string;

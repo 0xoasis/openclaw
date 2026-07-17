@@ -10,7 +10,11 @@ import { isSystemdUserServiceAvailable } from "../../../daemon/systemd.js";
 import { formatErrorMessage } from "../../../infra/errors.js";
 import type { RuntimeEnv } from "../../../runtime.js";
 import { buildGatewayInstallPlan, gatewayInstallErrorHint } from "../../daemon-install-helpers.js";
-import { DEFAULT_GATEWAY_DAEMON_RUNTIME, isGatewayDaemonRuntime } from "../../daemon-runtime.js";
+import {
+  DEFAULT_GATEWAY_DAEMON_RUNTIME,
+  INVALID_GATEWAY_DAEMON_RUNTIME_MESSAGE,
+  isGatewayDaemonRuntime,
+} from "../../daemon-runtime.js";
 import { resolveGatewayInstallToken } from "../../gateway-install-token.js";
 import type { OnboardOptions } from "../../onboard-types.js";
 import { ensureSystemdUserLingerNonInteractive } from "../../systemd-linger.js";
@@ -36,6 +40,12 @@ export async function installGatewayDaemonNonInteractive(params: {
   }
 
   const daemonRuntimeRaw = opts.daemonRuntime ?? DEFAULT_GATEWAY_DAEMON_RUNTIME;
+  if (!isGatewayDaemonRuntime(daemonRuntimeRaw)) {
+    runtime.error(INVALID_GATEWAY_DAEMON_RUNTIME_MESSAGE);
+    runtime.exit(1);
+    return { installed: false };
+  }
+
   const systemdAvailable =
     process.platform === "linux" ? await isSystemdUserServiceAvailable() : true;
   if (process.platform === "linux" && !systemdAvailable) {
@@ -45,12 +55,6 @@ export async function installGatewayDaemonNonInteractive(params: {
       "Systemd user services are unavailable; skipping service install. Use a direct shell run (`openclaw gateway run`) or rerun without --install-daemon on this session.",
     );
     return { installed: false, skippedReason: "systemd-user-unavailable" };
-  }
-
-  if (!isGatewayDaemonRuntime(daemonRuntimeRaw)) {
-    runtime.error('Invalid --daemon-runtime. Use "node"; Bun lacks the required node:sqlite API.');
-    runtime.exit(1);
-    return { installed: false };
   }
 
   const service = resolveGatewayService();

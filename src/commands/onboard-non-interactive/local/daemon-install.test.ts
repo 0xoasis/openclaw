@@ -31,11 +31,6 @@ vi.mock("../../../daemon/systemd.js", () => ({
   isSystemdUserServiceAvailable,
 }));
 
-vi.mock("../../daemon-runtime.js", () => ({
-  DEFAULT_GATEWAY_DAEMON_RUNTIME: "node",
-  isGatewayDaemonRuntime: vi.fn(() => true),
-}));
-
 vi.mock("../../systemd-linger.js", () => ({
   ensureSystemdUserLingerNonInteractive,
 }));
@@ -149,6 +144,33 @@ describe("installGatewayDaemonNonInteractive", () => {
         configurable: true,
         value: originalPlatform,
       });
+    }
+  });
+
+  it("rejects an invalid runtime before checking Linux user systemd", async () => {
+    const runtime = { log: vi.fn(), error: vi.fn(), exit: vi.fn() };
+    const platformSpy = vi.spyOn(process, "platform", "get").mockReturnValue("linux");
+    isSystemdUserServiceAvailable.mockResolvedValue(false);
+
+    try {
+      const result = await installGatewayDaemonNonInteractive({
+        nextConfig: {} as OpenClawConfig,
+        opts: { installDaemon: true, daemonRuntime: "bun" as never },
+        runtime,
+        port: 18789,
+      });
+
+      expect(result).toEqual({ installed: false });
+      expect(runtime.error).toHaveBeenCalledWith(
+        'Invalid --daemon-runtime. Use "node"; Bun lacks the required node:sqlite API.',
+      );
+      expect(runtime.exit).toHaveBeenCalledWith(1);
+      expect(runtime.log).not.toHaveBeenCalled();
+      expect(isSystemdUserServiceAvailable).not.toHaveBeenCalled();
+      expect(buildGatewayInstallPlan).not.toHaveBeenCalled();
+      expect(serviceInstall).not.toHaveBeenCalled();
+    } finally {
+      platformSpy.mockRestore();
     }
   });
 });

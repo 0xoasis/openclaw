@@ -16,6 +16,10 @@ import {
   normalizeLegacyOnboardAuthChoice,
   resolveDeprecatedAuthChoiceReplacement,
 } from "./auth-choice-legacy.js";
+import {
+  INVALID_GATEWAY_DAEMON_RUNTIME_MESSAGE,
+  isGatewayDaemonRuntime,
+} from "./daemon-runtime.js";
 import { runGuidedOnboarding } from "./onboard-guided.js";
 import { DEFAULT_WORKSPACE, handleReset } from "./onboard-helpers.js";
 import { runInteractiveSetup } from "./onboard-interactive.js";
@@ -115,6 +119,15 @@ export async function setupWizardCommand(
     runtime.error(
       `Invalid --reset-scope. Use "config", "config+creds+sessions", or "full". Run ${formatCliCommand("openclaw onboard --reset --reset-scope config")} for a config-only reset.`,
     );
+    runtime.exit(1);
+    return;
+  }
+
+  if (
+    normalizedOpts.daemonRuntime !== undefined &&
+    !isGatewayDaemonRuntime(normalizedOpts.daemonRuntime)
+  ) {
+    runtime.error(INVALID_GATEWAY_DAEMON_RUNTIME_MESSAGE);
     runtime.exit(1);
     return;
   }

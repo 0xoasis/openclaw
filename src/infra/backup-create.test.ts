@@ -577,6 +577,10 @@ describe("createBackupArchive", () => {
           "utf8",
         );
         await state.writeText("agents/main/sessions/live-session.jsonl", "session\n");
+        await state.writeText(
+          "agents/main/agent/session-locks/main-live.sqlite-transcript.lock",
+          "transcript lock\n",
+        );
         await state.writeText("sessions/legacy-session.jsonl", "legacy session\n");
         await state.writeText("cron/runs/nightly.jsonl", "cron\n");
         await state.writeText("logs/gateway.log", "log\n");
@@ -601,6 +605,7 @@ describe("createBackupArchive", () => {
         expect(entries.some((entry) => entry.endsWith("/workspace/pending.tmp"))).toBe(true);
         for (const suffix of [
           "/state/agents/main/sessions/live-session.jsonl",
+          "/state/agents/main/agent/session-locks/main-live.sqlite-transcript.lock",
           "/state/sessions/legacy-session.jsonl",
           "/state/cron/runs/nightly.jsonl",
           "/state/logs/gateway.log",
@@ -616,7 +621,7 @@ describe("createBackupArchive", () => {
             suffix,
           ).toBe(false);
         }
-        expect(result.skippedVolatileCount).toBe(10);
+        expect(result.skippedVolatileCount).toBe(11);
       },
     );
   });

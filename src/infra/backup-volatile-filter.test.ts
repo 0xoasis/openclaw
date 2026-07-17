@@ -12,6 +12,7 @@ describe("isVolatileBackupPath", () => {
     [`${stateDir}/sessions/s-abc/run.log`, true],
     [`${stateDir}/agents/main/sessions/transcript.jsonl`, true],
     [`${stateDir}/agents/ops/sessions/run.log`, true],
+    [`${stateDir}/agents/main/agent/session-locks/main-session.sqlite-transcript.lock`, true],
     // volatile: cron run logs
     [`${stateDir}/cron/runs/2026-01-01/job.log`, true],
     [`${stateDir}/cron/runs/nightly.jsonl`, true],
@@ -99,6 +100,12 @@ describe("isVolatileBackupPath", () => {
     expect(isVolatileBackupPath(`${winStateDir}\\agents\\main\\sessions\\s.jsonl`, winPlan)).toBe(
       true,
     );
+    expect(
+      isVolatileBackupPath(
+        `${winStateDir}\\agents\\main\\agent\\session-locks\\main-session.sqlite-transcript.lock`,
+        winPlan,
+      ),
+    ).toBe(true);
     expect(isVolatileBackupPath(`${winStateDir}\\cron\\runs\\2026\\job.jsonl`, winPlan)).toBe(true);
     // `..` escape via backslashes must also be rejected.
     expect(isVolatileBackupPath(`${winStateDir}\\sessions\\..\\config.jsonl`, winPlan)).toBe(false);
@@ -107,6 +114,12 @@ describe("isVolatileBackupPath", () => {
   it("matches tar filter paths when node-tar omits the leading slash", () => {
     expect(
       isVolatileBackupPath("opt/openclaw/state/agents/main/sessions/transcript.jsonl", plan),
+    ).toBe(true);
+    expect(
+      isVolatileBackupPath(
+        "opt/openclaw/state/agents/main/agent/session-locks/main-session.sqlite-transcript.lock",
+        plan,
+      ),
     ).toBe(true);
   });
 

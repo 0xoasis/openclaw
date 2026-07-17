@@ -40,14 +40,23 @@ function hasExtensionInSet(filePosix: string, extensions: ReadonlySet<string>): 
   return extensions.has(path.posix.extname(filePosix).toLowerCase());
 }
 
-function isAgentSessionTranscriptPath(filePosix: string, stateDirPosix: string): boolean {
+function isAgentVolatileSessionPath(filePosix: string, stateDirPosix: string): boolean {
   const agentsRoot = path.posix.join(stateDirPosix, "agents");
   if (!isUnder(filePosix, agentsRoot)) {
     return false;
   }
   const relative = path.posix.relative(agentsRoot, filePosix);
   const parts = relative.split("/").filter(Boolean);
-  return parts.length >= 3 && parts[1] === "sessions";
+  const isLegacyTranscript =
+    parts.length >= 3 && parts[1] === "sessions" && hasExtension(filePosix, [".jsonl", ".log"]);
+  // SQLite transcript locks live beside the per-agent database. They are
+  // recreated on demand and must not be restored as durable backup state.
+  const isSqliteTranscriptLock =
+    parts.length === 4 &&
+    parts[1] === "agent" &&
+    parts[2] === "session-locks" &&
+    parts[3]?.endsWith(".sqlite-transcript.lock") === true;
+  return isLegacyTranscript || isSqliteTranscriptLock;
 }
 
 function filePathCandidates(input: string): string[] {
@@ -72,6 +81,7 @@ type VolatileFilterPlan = {
  * Rules:
  *   - `{stateDir}/sessions/**`/`*.{jsonl,log}` (legacy)
  *   - `{stateDir}/agents/<agentId>/sessions/**`/`*.{jsonl,log}`
+ *   - `{stateDir}/agents/<agentId>/agent/session-locks/*.sqlite-transcript.lock`
  *   - `{stateDir}/cron/runs/**`/`*.{jsonl,log}`
  *   - `{stateDir}/logs/**`/`*.{jsonl,log}`
  *   - `{stateDir}/{delivery-queue,session-delivery-queue}/**`/`*.{json,delivered,tmp}`
@@ -95,10 +105,7 @@ export function isVolatileBackupPath(absolutePath: string, plan: VolatileFilterP
         return true;
       }
 
-      if (
-        isAgentSessionTranscriptPath(filePosix, stateDirPosix) &&
-        hasExtension(filePosix, [".jsonl", ".log"])
-      ) {
+      if (isAgentVolatileSessionPath(filePosix, stateDirPosix)) {
         return true;
       }
 

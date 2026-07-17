@@ -431,9 +431,9 @@ export async function startTelegramWebhook(opts: {
       res.end(text);
     };
 
-    if (req.url === healthPath) {
+    if (req.url === healthPath && (req.method === "GET" || req.method === "HEAD")) {
       res.writeHead(200);
-      res.end("ok");
+      res.end(req.method === "HEAD" ? undefined : "ok");
       return;
     }
     if (req.url !== path || req.method !== "POST") {

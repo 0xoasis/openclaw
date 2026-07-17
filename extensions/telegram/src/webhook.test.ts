@@ -567,6 +567,11 @@ describe("startTelegramWebhook", () => {
         const health = await fetch(`http://127.0.0.1:${port}/healthz`);
         expect(health.status).toBe(200);
         expect(health.headers.get("x-openclaw-delivery-accepted")).toBeNull();
+        expect(await health.text()).toBe("ok");
+        const healthHead = await fetch(`http://127.0.0.1:${port}/healthz`, { method: "HEAD" });
+        expect(healthHead.status).toBe(200);
+        expect(healthHead.headers.get("x-openclaw-delivery-accepted")).toBeNull();
+        expect(await healthHead.text()).toBe("");
         const notFound = await fetch(`http://127.0.0.1:${port}/not-the-webhook`);
         expect(notFound.status).toBe(404);
         expect(notFound.headers.get("x-openclaw-delivery-accepted")).toBeNull();
@@ -591,6 +596,48 @@ describe("startTelegramWebhook", () => {
         expect(typeof connectedStatus.lastConnectedAt).toBe("number");
         expect(typeof connectedStatus.lastEventAt).toBe("number");
         expect(connectedStatus.lastError).toBeNull();
+      },
+    );
+  });
+
+  it("routes webhook posts when the webhook and health paths match", async () => {
+    const enqueueSpy = vi.fn();
+    setTelegramRuntime({
+      state: {
+        resolveStateDir: () => webhookStateDir ?? os.tmpdir(),
+        openChannelIngressQueue: (
+          options?: Omit<Parameters<typeof createChannelIngressQueue>[0], "channelId">,
+        ) => {
+          const queue = createChannelIngressQueue({ ...options, channelId: "telegram" });
+          return {
+            ...queue,
+            enqueue: async (...args: Parameters<typeof queue.enqueue>) => {
+              enqueueSpy(...args);
+              return await queue.enqueue(...args);
+            },
+          };
+        },
+      },
+    } as TelegramRuntime);
+
+    await withStartedWebhook(
+      {
+        secret: "test-secret",
+        path: "/healthz",
+      },
+      async ({ port }) => {
+        const update = { update_id: 901, message: { text: "same path" } };
+        const response = await postWebhookJson({
+          url: webhookUrl(port, "/healthz"),
+          payload: JSON.stringify(update),
+          secret: "test-secret",
+        });
+
+        expect(response.status).toBe(200);
+        expect.soft(response.headers.get("x-openclaw-delivery-accepted")).toBe("durable");
+        expect.soft(await response.text()).toBe("");
+        expect.soft(enqueueSpy).toHaveBeenCalledTimes(1);
+        await waitForWebhookState(() => expect(handleUpdateSpy).toHaveBeenCalledWith(update));
       },
     );
   });

@@ -145,6 +145,30 @@ describe("runLinkUnderstanding", () => {
     expect(runCommandWithTimeout).not.toHaveBeenCalled();
   });
 
+  it("cancels non-success response bodies before releasing guarded fetch resources", async () => {
+    const response = new Response("upstream error", { status: 502 });
+    const cancel = vi.spyOn(response.body!, "cancel");
+    const release = vi.fn(async () => {});
+    mocks.fetchWithSsrFGuard.mockResolvedValueOnce({
+      response,
+      finalUrl: "https://example.com/final",
+      release,
+    });
+
+    const result = await runLinkUnderstanding({
+      cfg: cfg({ type: "cli", command: "summarize" }),
+      ctx: ctx("see https://example.com/page"),
+    });
+
+    expect(result.outputs).toEqual([]);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(release).toHaveBeenCalledOnce();
+    expect(cancel.mock.invocationCallOrder[0]).toBeLessThan(
+      release.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY,
+    );
+    expect(runCommandWithTimeout).not.toHaveBeenCalled();
+  });
+
   it("uses the global link-tools timeout for fetches when configured", async () => {
     mockGuardedFetch("page body", "https://example.com/final");
     mockCommand("summarized page");

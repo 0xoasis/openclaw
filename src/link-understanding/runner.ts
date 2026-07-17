@@ -111,6 +111,9 @@ async function fetchLinkContent(params: {
     }
     return { content, finalUrl };
   } finally {
+    if (!response.bodyUsed) {
+      await response.body?.cancel().catch(() => undefined);
+    }
     await release();
   }
 }

@@ -3,12 +3,13 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { withTempHome } from "openclaw/plugin-sdk/test-env";
 import { describe, expect, it, vi } from "vitest";
+import { createConfigIO } from "../config/config.js";
 import { setupCommand } from "./setup.js";
 
 function createSetupDeps(home: string) {
   const configPath = path.join(home, ".openclaw", "openclaw.json");
   return {
-    createConfigIO: () => ({ configPath }),
+    createConfigIO: () => createConfigIO({ configPath, observe: false }),
     ensureAgentWorkspace: vi.fn(
       async (params?: { dir?: string; skipOptionalBootstrapFiles?: string[] }) => ({
         dir: params?.dir ?? path.join(home, ".openclaw", "workspace"),
@@ -23,7 +24,7 @@ function createSetupDeps(home: string) {
     ),
     mkdir: vi.fn(async () => {}),
     resolveSessionTranscriptsDir: vi.fn(() => path.join(home, ".openclaw", "sessions")),
-    replaceConfigFile: vi.fn(async ({ nextConfig }: { nextConfig: unknown }) => {
+    replaceConfigFile: vi.fn(async ({ nextConfig }: { nextConfig: unknown; baseHash?: string }) => {
       await fs.mkdir(path.dirname(configPath), { recursive: true });
       await fs.writeFile(configPath, JSON.stringify(nextConfig, null, 2));
     }),
@@ -127,6 +128,9 @@ describe("setupCommand", () => {
 
       expect(raw.agents?.defaults?.workspace).toBe(workspace);
       expect(raw.gateway?.mode).toBe("local");
+      expect(deps.replaceConfigFile).toHaveBeenCalledWith(
+        expect.objectContaining({ baseHash: expect.any(String) }),
+      );
     });
   });
 
@@ -164,7 +168,10 @@ describe("setupCommand", () => {
     });
   });
 
-  it("treats non-object config roots as empty config", async () => {
+  it.each([
+    ["malformed JSON", "{ invalid"],
+    ["a non-object root", '"not-an-object"'],
+  ])("rejects %s without modifying config or creating state", async (_label, contents) => {
     await withTempHome(async (home) => {
       const runtime = {
         log: vi.fn(),
@@ -174,20 +181,21 @@ describe("setupCommand", () => {
       const configDir = path.join(home, ".openclaw");
       const configPath = path.join(configDir, "openclaw.json");
       const deps = createSetupDeps(home);
-      const workspace = path.join(home, ".openclaw", "workspace");
 
       await fs.mkdir(configDir, { recursive: true });
-      await fs.writeFile(configPath, '"not-an-object"', "utf-8");
+      await fs.writeFile(configPath, contents, "utf-8");
 
-      await setupCommand({ workspace }, runtime, deps);
+      await setupCommand(undefined, runtime, deps);
 
-      const raw = JSON.parse(await fs.readFile(configPath, "utf-8")) as {
-        agents?: { defaults?: { workspace?: string } };
-        gateway?: { mode?: string };
-      };
-
-      expect(raw.agents?.defaults?.workspace).toBe(workspace);
-      expect(raw.gateway?.mode).toBe("local");
+      expect(await fs.readFile(configPath, "utf-8")).toBe(contents);
+      expect(deps.replaceConfigFile).not.toHaveBeenCalled();
+      expect(deps.ensureAgentWorkspace).not.toHaveBeenCalled();
+      expect(deps.resolveSessionTranscriptsDir).not.toHaveBeenCalled();
+      expect(deps.mkdir).not.toHaveBeenCalled();
+      expect(runtime.error).toHaveBeenCalledWith(
+        "Config invalid. Run `openclaw doctor` to repair it, then re-run setup.",
+      );
+      expect(runtime.exit).toHaveBeenCalledWith(1);
     });
   });
 });

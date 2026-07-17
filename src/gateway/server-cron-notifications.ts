@@ -222,7 +222,11 @@ async function postCronWebhook(params: {
         signal: abortController.signal,
       },
     });
-    await result.release();
+    try {
+      await result.response.body?.cancel().catch(() => undefined);
+    } finally {
+      await result.release();
+    }
   } catch (err) {
     if (err instanceof SsrFBlockedError) {
       params.logger.warn(

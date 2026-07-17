@@ -117,6 +117,27 @@ describe("resolveDiscordTarget", () => {
     });
   });
 
+  it.each(["jane2", "alice99"])(
+    "resolves usernames ending in digits through the directory lookup: %s",
+    async (username) => {
+      const listPeers = vi
+        .spyOn(directoryLive, "listDiscordDirectoryPeersLive")
+        .mockResolvedValueOnce([{ kind: "user", id: "user:999", name: username } as const]);
+
+      expectTargetFields(await resolveDiscordTarget(username, { cfg, accountId: "default" }), {
+        kind: "user",
+        id: "999",
+        normalized: "user:999",
+      });
+      expect(listPeers).toHaveBeenCalledWith({
+        cfg,
+        accountId: "default",
+        query: username,
+        limit: 1,
+      });
+    },
+  );
+
   it("falls back to parsing when lookup misses", async () => {
     vi.spyOn(directoryLive, "listDiscordDirectoryPeersLive").mockResolvedValueOnce([]);
     expectTargetFields(await resolveDiscordTarget("general", { cfg, accountId: "default" }), {

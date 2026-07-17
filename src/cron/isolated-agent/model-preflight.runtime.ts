@@ -181,6 +181,7 @@ async function probeLocalProviderEndpoint(params: {
     // have the full provider context.
     void response.status;
   } finally {
+    await response.body?.cancel().catch(() => undefined);
     await release();
   }
 }

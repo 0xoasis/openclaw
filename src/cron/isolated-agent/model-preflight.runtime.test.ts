@@ -15,10 +15,14 @@ import {
 } from "./model-preflight.runtime.js";
 
 function mockReachableResponse(status = 200) {
+  const response = new Response("provider probe response", { status });
+  const cancel = vi.spyOn(response.body!, "cancel");
+  const release = vi.fn(async () => {});
   fetchWithSsrFGuardMock.mockResolvedValueOnce({
-    response: { status },
-    release: vi.fn(async () => {}),
+    response,
+    release,
   });
+  return { cancel, release };
 }
 
 function requireFetchPreflightRequest(): {
@@ -63,7 +67,7 @@ describe("preflightCronModelProvider", () => {
   });
 
   it("treats any HTTP response from a local OpenAI-compatible endpoint as reachable", async () => {
-    mockReachableResponse(401);
+    const { cancel, release } = mockReachableResponse(401);
 
     const result = await preflightCronModelProvider({
       cfg: {
@@ -85,6 +89,11 @@ describe("preflightCronModelProvider", () => {
     const request = requireFetchPreflightRequest();
     expect(request.url).toBe("http://127.0.0.1:8000/v1/models");
     expect(request.timeoutMs).toBe(2500);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(release).toHaveBeenCalledOnce();
+    expect(cancel.mock.invocationCallOrder[0]).toBeLessThan(
+      release.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY,
+    );
   });
 
   it("marks unreachable local Ollama endpoints unavailable and caches the result", async () => {

@@ -103,6 +103,9 @@ export async function resolveNextcloudTalkRoomKind(params: {
     });
     try {
       if (!response.ok) {
+        // Room lookup returns immediately on HTTP errors, so cancel the unread
+        // payload before releasing the guarded dispatcher.
+        await response.body?.cancel().catch(() => undefined);
         cacheRoomInfo(key, {
           fetchedAt: Date.now(),
           error: `status:${response.status}`,
